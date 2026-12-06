@@ -1,0 +1,36 @@
+name: Endfield Daily Claim
+
+on:
+  schedule:
+    # 20:00 UTC = 03:00 WIB (UTC+7), next calendar day in Indonesia.
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: endfield-daily-claim
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Claim daily attendance
+        env:
+          SKPORT_TOKENS: ${{ secrets.SKPORT_TOKENS }}
+          ACCOUNT_TOKEN: ${{ secrets.ACCOUNT_TOKEN }}
+        run: bun run claim
