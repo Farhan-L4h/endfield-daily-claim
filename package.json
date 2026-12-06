@@ -1,0 +1,21 @@
+{
+  "name": "endfield-daily-claim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mcp": "bun run src/index.ts",
+    "http": "bun run src/http.ts",
+    "claim": "bun run src/cli.ts claim",
+    "status": "bun run src/cli.ts status",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.21",
+    "typescript": "^5.9.3"
+  }
+}
