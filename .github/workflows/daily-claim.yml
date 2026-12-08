@@ -2,8 +2,10 @@ name: Endfield Daily Claim
 
 on:
   schedule:
-    # 20:17 UTC = 03:17 WIB (UTC+7), next calendar day in Indonesia.
+    # Primary: 03:17 WIB (20:17 UTC).
     - cron: "17 20 * * *"
+    # Backup: 03:47 WIB (20:47 UTC), in case the primary scheduled event is delayed or missed.
+    - cron: "47 20 * * *"
   workflow_dispatch:
 
 permissions:
