@@ -4,9 +4,10 @@ TypeScript + Bun toolkit for Arknights: Endfield daily SKPORT attendance.
 
 - MCP over stdio for OpenCode.
 - Streamable HTTP MCP for a publicly hosted ChatGPT connection.
-- GitHub Actions scheduled claim at **03:00 WIB** every day.
+- GitHub Actions scheduled claim at **03:17 WIB**, with a backup run at **03:47 WIB**.
 - Status check before claim; roles already claimed today are skipped.
 - Supports multiple account tokens and bound Endfield roles.
+- Optional Telegram notifications with claim status, result summary, and workflow link.
 
 > This project uses community reverse-engineered SKPORT endpoints. They are unofficial and may change without notice. Use at your own risk and check the repository's license/terms before relying on it.
 
@@ -65,10 +66,13 @@ bun run claim
 ]
 ```
 
-3. Open **Actions** and enable workflows.
-4. Run **Endfield Daily Claim → Run workflow** once to test immediately.
+3. For optional Telegram notifications, add repository secrets:
+   - `TELEGRAM_BOT_TOKEN` = token created with `@BotFather`.
+   - `TELEGRAM_CHAT_ID` = destination chat ID. For a private chat, open your bot and send `/start` first.
+4. Open **Actions** and enable workflows.
+5. Run **Endfield Daily Claim → Run workflow** once to test immediately.
 
-The workflow cron is `0 20 * * *` UTC, which is 03:00 WIB (UTC+7). GitHub scheduled workflows can be delayed during high load; the schedule is not an exact-time SLA. Scheduled workflows run from the default branch.
+The workflow runs at `17 20 * * *` UTC (03:17 WIB) and has a backup at `47 20 * * *` UTC (03:47 WIB). GitHub scheduled workflows can be delayed during high load; the schedule is not an exact-time SLA. Scheduled workflows run from the default branch. Telegram notification is skipped until both Telegram secrets are configured.
 
 ## 4. OpenCode MCP (local stdio)
 
