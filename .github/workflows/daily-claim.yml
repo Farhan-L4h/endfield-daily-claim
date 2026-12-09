@@ -32,25 +32,121 @@ jobs:
         run: bun install
 
       - name: Claim daily attendance (retry on failure)
+        id: claim
         env:
           SKPORT_TOKENS: ${{ secrets.SKPORT_TOKENS }}
           ACCOUNT_TOKEN: ${{ secrets.ACCOUNT_TOKEN }}
         shell: bash
         run: |
-          max_attempts=3
-          for attempt in $(seq 1 "$max_attempts"); do
-            echo "Claim attempt $attempt/$max_attempts"
-            if bun run claim; then
-              echo "Claim command completed successfully."
-              exit 0
-            fi
+          set -o pipefail
+          {
+            max_attempts=3
+            for attempt in $(seq 1 "$max_attempts"); do
+              echo "Claim attempt $attempt/$max_attempts"
+              if bun run claim; then
+                echo "Claim command completed successfully."
+                exit 0
+              fi
 
-            if [ "$attempt" -lt "$max_attempts" ]; then
-              wait_seconds=$((attempt * 30))
-              echo "Attempt failed. Retrying in ${wait_seconds}s..."
-              sleep "$wait_seconds"
-            fi
-          done
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                wait_seconds=$((attempt * 30))
+                echo "Attempt failed. Retrying in ${wait_seconds}s..."
+                sleep "$wait_seconds"
+              fi
+            done
 
-          echo "Claim failed after $max_attempts attempts."
-          exit 1
+            echo "Claim failed after $max_attempts attempts."
+            exit 1
+          } 2>&1 | tee claim.log
+
+      - name: Send Telegram notification
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CLAIM_STATUS: ${{ steps.claim.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+          if not token or not chat_id:
+              print("Telegram notification skipped: configure TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets.")
+              raise SystemExit(0)
+
+          status = os.environ.get("CLAIM_STATUS", "unknown").upper()
+          run_url = os.environ.get("RUN_URL", "")
+          try:
+              with open("claim.log", "r", encoding="utf-8") as log_file:
+                  log_text = log_file.read()
+          except FileNotFoundError:
+              log_text = ""
+
+          attempts = sum(1 for line in log_text.splitlines() if line.startswith("Claim attempt "))
+          reports = []
+          decoder = json.JSONDecoder()
+          position = 0
+          while position < len(log_text):
+              start = log_text.find("{", position)
+              if start < 0:
+                  break
+              try:
+                  value, end = decoder.raw_decode(log_text, start)
+              except json.JSONDecodeError:
+                  position = start + 1
+                  continue
+              if isinstance(value, dict) and "ok" in value:
+                  reports.append(value)
+              position = end
+
+          report = reports[-1] if reports else {}
+          lines = []
+          for item in report.get("results", []):
+              account = item.get("account", "Account")
+              role = item.get("role", "")
+              result = item.get("status", "unknown")
+              detail = f"{account} / {role}: {result}" if role else f"{account}: {result}"
+              reward = item.get("reward")
+              if reward:
+                  reward_text = json.dumps(reward, ensure_ascii=False, default=str)
+                  detail += f" — reward {reward_text[:300]}"
+              lines.append(detail)
+
+          if report.get("error"):
+              lines.append(f"Error: {report['error']}")
+          if not lines:
+              lines.append("No structured claim result was produced; see the workflow run for details.")
+
+          message = (
+              f"Endfield Daily Claim: {status}\n"
+              f"Attempts: {attempts or 'not started'}\n\n"
+              + "\n".join(lines)
+              + f"\n\nWorkflow: {run_url}"
+          )
+          if len(message) > 3900:
+              message = message[:3850] + "\n…(summary shortened)"
+
+          payload = json.dumps({"chat_id": chat_id, "text": message}).encode("utf-8")
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  result = json.loads(response.read().decode("utf-8"))
+              if not result.get("ok"):
+                  print("Telegram API rejected the notification.")
+                  raise SystemExit(1)
+          except Exception as error:
+              print(f"Telegram notification failed ({type(error).__name__}).")
+              raise SystemExit(1)
+
+          print("Telegram notification sent.")
+          PY
