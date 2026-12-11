@@ -8,6 +8,7 @@
     "http": "bun run src/http.ts",
     "claim": "bun run src/cli.ts claim",
     "status": "bun run src/cli.ts status",
+    "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,3 +20,4 @@
     "typescript": "^5.9.3"
   }
 }
+

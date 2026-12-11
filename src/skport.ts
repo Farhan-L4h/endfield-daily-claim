@@ -1,4 +1,5 @@
 import type { AccountConfig } from "./config";
+import { extractAttendance } from "./attendance-state";
 
 const GRYPHLINE = "https://as.gryphline.com";
 const SKPORT = "https://zonai.skport.com";
@@ -132,18 +133,10 @@ async function getRoles(account: AccountConfig, session: Session): Promise<strin
   return roles;
 }
 
-function extractAttendance(data: any) {
-  const records = data?.records ?? data?.attendanceRecords ?? [];
-  const day = new Date().getDate();
-  const hasToday = Boolean(data?.hasToday ?? data?.todaySigned ?? data?.isSignedToday ??
-    records.some?.((record: any) => Number(record?.day ?? record?.signInDay) === day));
-  return { hasToday, signInCount: data?.signInCount ?? data?.totalSignInDays ?? null, raw: data };
-}
-
 export interface ClaimResult {
   account: string;
   role: string;
-  status: "claimed" | "already_claimed";
+  status: "claimed" | "already_claimed" | "claim_unverified";
   signInCount: number | null;
   reward: unknown;
   message: string;
@@ -156,7 +149,8 @@ export async function getAccountStatus(account: AccountConfig) {
   for (const role of roles) {
     const path = "/web/v1/game/endfield/attendance";
     const data = await signedRequest<any>(path, "GET", session.cred, session.signToken, session.salt, account.language, role);
-    results.push({ account: account.accountName, role, ...extractAttendance(data.data ?? {}) });
+    const status = extractAttendance(data.data ?? {});
+    results.push({ account: account.accountName, role, ...status });
   }
   return results;
 }
@@ -169,21 +163,56 @@ export async function claimAccount(account: AccountConfig): Promise<ClaimResult[
     const path = "/web/v1/game/endfield/attendance";
     const before = await signedRequest<any>(path, "GET", session.cred, session.signToken, session.salt, account.language, role);
     const status = extractAttendance(before.data ?? {});
-    if (status.hasToday) {
+    if (status.claimability === "claimed") {
       results.push({
         account: account.accountName, role, status: "already_claimed",
         signInCount: status.signInCount, reward: null, message: "Today's reward was already claimed."
       });
       continue;
     }
-    const after = await signedRequest<any>(path, "POST", session.cred, session.signToken, session.salt, account.language, role, "{}");
+    if (status.claimability === "unknown") {
+      throw new Error(`Could not determine today's attendance state for ${account.accountName} (${role}); claim was skipped because SKPORT did not return a boolean hasToday field.`);
+    }
+
+    let after: ApiEnvelope<any>;
+    try {
+      after = await signedRequest<any>(path, "POST", session.cred, session.signToken, session.salt, account.language, role, "{}");
+    } catch (claimError) {
+      // A timeout or a concurrent client can make the POST outcome ambiguous.
+      // Re-read status before retrying so an accepted claim stays idempotent.
+      const recovered = await signedRequest<any>(path, "GET", session.cred, session.signToken, session.salt, account.language, role);
+      const recoveredStatus = extractAttendance(recovered.data ?? {});
+      if (recoveredStatus.claimability === "claimed") {
+        results.push({
+          account: account.accountName, role, status: "already_claimed",
+          signInCount: recoveredStatus.signInCount, reward: null,
+          message: "Today's claim was accepted, but the claim response was unavailable; status confirms it is claimed."
+        });
+        continue;
+      }
+      throw claimError;
+    }
+
+    const verify = await signedRequest<any>(path, "GET", session.cred, session.signToken, session.salt, account.language, role);
+    const verifiedStatus = extractAttendance(verify.data ?? {});
     const response = after.data ?? {};
+    if (verifiedStatus.claimability !== "claimed") {
+      results.push({
+        account: account.accountName, role, status: "claim_unverified",
+        signInCount: verifiedStatus.signInCount,
+        reward: response.resourceInfoMap ?? response.awards ?? response.awardIds ?? null,
+        message: "SKPORT accepted the claim request, but a follow-up status check did not confirm today's attendance."
+      });
+      continue;
+    }
     results.push({
       account: account.accountName, role, status: "claimed",
-      signInCount: response.signInCount ?? null,
+      signInCount: verifiedStatus.signInCount ?? response.signInCount ?? null,
       reward: response.resourceInfoMap ?? response.awards ?? response.awardIds ?? null,
       message: after.message ?? after.msg ?? "Attendance request completed."
     });
   }
   return results;
 }
+
+

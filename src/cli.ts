@@ -5,7 +5,9 @@ try {
   const result = command === "status" ? await runStatus() :
     command === "claim" ? await runClaim() : null;
   if (!result) throw new Error("Usage: bun run src/cli.ts [claim|status]");
-  console.log(JSON.stringify({ ok: true, executedAt: new Date().toISOString(), results: result }, null, 2));
+  const unverifiedClaim = command === "claim" && result.some((item) => item.status === "claim_unverified");
+  console.log(JSON.stringify({ ok: !unverifiedClaim, executedAt: new Date().toISOString(), results: result }, null, 2));
+  if (unverifiedClaim) process.exitCode = 1;
 } catch (error) {
   console.error(JSON.stringify({
     ok: false,
@@ -14,3 +16,5 @@ try {
   }, null, 2));
   process.exit(1);
 }
+
+

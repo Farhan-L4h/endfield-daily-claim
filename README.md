@@ -5,7 +5,7 @@ TypeScript + Bun toolkit for Arknights: Endfield daily SKPORT attendance.
 - MCP over stdio for OpenCode.
 - Streamable HTTP MCP for a publicly hosted ChatGPT connection.
 - GitHub Actions scheduled claim at **03:17 WIB**, with a backup run at **03:47 WIB**.
-- Status check before claim; roles already claimed today are skipped.
+- Status check before claim; roles already claimed today are skipped. A claim is sent only when SKPORT explicitly reports `hasToday: false`.
 - Supports multiple account tokens and bound Endfield roles.
 - Optional Telegram notifications with claim status, result summary, and workflow link.
 
@@ -47,7 +47,7 @@ bun run status
 bun run claim
 ```
 
-`status` is read-only. `claim` checks today's attendance first and only sends the POST if the role is not already claimed.
+`status` is read-only. `claim` checks today's attendance first, only sends the POST when SKPORT explicitly returns the boolean `hasToday: false`, then checks status again to verify the result. If the response omits or changes that status field, the tool fails closed and does not guess from a reward index, streak count, or calendar day. A repeated run skips a role already claimed; after an ambiguous POST failure, the tool rechecks status before treating it as a failure.
 
 ## 3. GitHub Actions at 03:00 WIB
 
@@ -128,6 +128,7 @@ The HTTP server protects `/mcp` with bearer authentication and exposes `/health`
 ```bash
 bun run status       # check status, no claim
 bun run claim        # claim if not yet claimed today
+bun run test         # attendance status/index edge cases
 bun run mcp          # local OpenCode MCP over stdio
 bun run http         # remote Streamable HTTP MCP
 bun run typecheck    # TypeScript check
@@ -140,6 +141,7 @@ bun run typecheck    # TypeScript check
 - **Signature/auth errors:** SKPORT may have changed its unofficial API/signature flow; update the client implementation.
 - **Already claimed:** normal; the tool reports `already_claimed` and does not send another claim.
 - **No reward details:** SKPORT response schemas may vary by server or campaign.
+- **Claim skipped because status is unknown:** the attendance response did not contain a boolean `hasToday`; inspect the API response with credentials removed and update the parser only from a confirmed status field. Reward-cycle indexes and streak totals are not safe substitutes.
 
 ## Security
 
@@ -155,3 +157,5 @@ Implementation is based on community reverse-engineering and public examples:
 - [AKEF-Checkin](https://github.com/vermilion10/akef-checkin)
 - [SKPORT API docs (unofficial)](https://github.com/AixLnyt/skport-api-docs)
 - [Automated check-in flow notes](https://pure.vermilion10.dev/blog/article-akefcheckin/)
+
+
