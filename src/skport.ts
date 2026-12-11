@@ -1,5 +1,5 @@
 import type { AccountConfig } from "./config";
-import { extractAttendance } from "./attendance-state";
+import { ENDFIELD_CHECKIN_URL, extractAttendance, extractEndfieldRewardItems } from "./attendance-state";
 
 const GRYPHLINE = "https://as.gryphline.com";
 const SKPORT = "https://zonai.skport.com";
@@ -139,6 +139,8 @@ export interface ClaimResult {
   status: "claimed" | "already_claimed" | "claim_unverified";
   signInCount: number | null;
   reward: unknown;
+  rewardItems: ReturnType<typeof extractEndfieldRewardItems>;
+  proofUrl: string;
   message: string;
 }
 
@@ -150,7 +152,7 @@ export async function getAccountStatus(account: AccountConfig) {
     const path = "/web/v1/game/endfield/attendance";
     const data = await signedRequest<any>(path, "GET", session.cred, session.signToken, session.salt, account.language, role);
     const status = extractAttendance(data.data ?? {});
-    results.push({ account: account.accountName, role, ...status });
+    results.push({ account: account.accountName, role, ...status, proofUrl: ENDFIELD_CHECKIN_URL });
   }
   return results;
 }
@@ -166,7 +168,10 @@ export async function claimAccount(account: AccountConfig): Promise<ClaimResult[
     if (status.claimability === "claimed") {
       results.push({
         account: account.accountName, role, status: "already_claimed",
-        signInCount: status.signInCount, reward: null, message: "Today's reward was already claimed."
+        signInCount: status.signInCount,
+        rewardItems: extractEndfieldRewardItems(before.data),
+        reward: extractEndfieldRewardItems(before.data), proofUrl: ENDFIELD_CHECKIN_URL,
+        message: "Today's reward was already claimed. Open the SKPORT sign-in page to verify the day and reward."
       });
       continue;
     }
@@ -185,7 +190,9 @@ export async function claimAccount(account: AccountConfig): Promise<ClaimResult[
       if (recoveredStatus.claimability === "claimed") {
         results.push({
           account: account.accountName, role, status: "already_claimed",
-          signInCount: recoveredStatus.signInCount, reward: null,
+          signInCount: recoveredStatus.signInCount,
+          rewardItems: extractEndfieldRewardItems(recovered.data),
+          reward: extractEndfieldRewardItems(recovered.data), proofUrl: ENDFIELD_CHECKIN_URL,
           message: "Today's claim was accepted, but the claim response was unavailable; status confirms it is claimed."
         });
         continue;
@@ -201,6 +208,7 @@ export async function claimAccount(account: AccountConfig): Promise<ClaimResult[
         account: account.accountName, role, status: "claim_unverified",
         signInCount: verifiedStatus.signInCount,
         reward: response.resourceInfoMap ?? response.awards ?? response.awardIds ?? null,
+        rewardItems: extractEndfieldRewardItems(response), proofUrl: ENDFIELD_CHECKIN_URL,
         message: "SKPORT accepted the claim request, but a follow-up status check did not confirm today's attendance."
       });
       continue;
@@ -209,6 +217,7 @@ export async function claimAccount(account: AccountConfig): Promise<ClaimResult[
       account: account.accountName, role, status: "claimed",
       signInCount: verifiedStatus.signInCount ?? response.signInCount ?? null,
       reward: response.resourceInfoMap ?? response.awards ?? response.awardIds ?? null,
+      rewardItems: extractEndfieldRewardItems(response), proofUrl: ENDFIELD_CHECKIN_URL,
       message: after.message ?? after.msg ?? "Attendance request completed."
     });
   }

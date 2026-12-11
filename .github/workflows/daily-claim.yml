@@ -119,6 +119,16 @@ jobs:
                   reward_text = json.dumps(reward, ensure_ascii=False, default=str)
                   detail += f" — reward {reward_text[:300]}"
               lines.append(detail)
+              proof_url = item.get("proofUrl")
+              if proof_url:
+                  lines.append(f"Manual verification: {proof_url}")
+              for reward_item in item.get("rewardItems", []):
+                  name = reward_item.get("name", reward_item.get("id", "Item"))
+                  count = reward_item.get("count")
+                  count_text = f" x {count}" if count is not None else ""
+                  item_url = reward_item.get("itemUrl")
+                  if item_url:
+                      lines.append(f"Item proof ({name}{count_text}): {item_url}")
 
           if report.get("error"):
               lines.append(f"Error: {report['error']}")

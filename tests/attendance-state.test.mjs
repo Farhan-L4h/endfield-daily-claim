@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractAttendance } from "../src/attendance-state.ts";
+import { ENDFIELD_CHECKIN_URL, extractAttendance, extractEndfieldRewardItems } from "../src/attendance-state.ts";
 
 test("honors explicit hasToday true even when counts suggest another reward index", () => {
   const state = extractAttendance({ hasToday: true, signInCount: 2, records: [{ day: 11, rewardIndex: 3 }] });
@@ -36,5 +36,21 @@ test("handles missing or malformed attendance payloads as unknown", () => {
 test("accepts an explicit zero sign-in count", () => {
   const state = extractAttendance({ hasToday: false, signInCount: 0 });
   assert.equal(state.signInCount, 0);
+});
+
+test("links only reward item IDs returned by SKPORT to the direct item page", () => {
+  const items = extractEndfieldRewardItems({
+    awardIds: [{ id: "item/123" }],
+    resourceInfoMap: { "item/123": { name: "Test item", count: 2, iconUrl: "https://cdn.example/item.png" } }
+  });
+  assert.deepEqual(items, [{
+    id: "item/123",
+    name: "Test item",
+    count: 2,
+    itemUrl: "https://wiki.skland.com/endfield/detail?gameEntryId=item%2F123",
+    iconUrl: "https://cdn.example/item.png"
+  }]);
+  assert.equal(extractEndfieldRewardItems({ awardIds: [{ id: "not-mapped" }] }).length, 0);
+  assert.equal(ENDFIELD_CHECKIN_URL, "https://game.skport.com/endfield/sign-in");
 });
 

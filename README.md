@@ -7,7 +7,7 @@ TypeScript + Bun toolkit for Arknights: Endfield daily SKPORT attendance.
 - GitHub Actions scheduled claim at **03:17 WIB**, with a backup run at **03:47 WIB**.
 - Status check before claim; roles already claimed today are skipped. A claim is sent only when SKPORT explicitly reports `hasToday: false`.
 - Supports multiple account tokens and bound Endfield roles.
-- Optional Telegram notifications with claim status, result summary, and workflow link.
+- Optional Telegram notifications with claim status, result summary, workflow link, and a manual SKPORT sign-in verification link. When SKPORT returns the exact awarded item IDs, notifications also link directly to each item page.
 
 > This project uses community reverse-engineered SKPORT endpoints. They are unofficial and may change without notice. Use at your own risk and check the repository's license/terms before relying on it.
 
@@ -142,6 +142,7 @@ bun run typecheck    # TypeScript check
 - **Already claimed:** normal; the tool reports `already_claimed` and does not send another claim.
 - **No reward details:** SKPORT response schemas may vary by server or campaign.
 - **Claim skipped because status is unknown:** the attendance response did not contain a boolean `hasToday`; inspect the API response with credentials removed and update the parser only from a confirmed status field. Reward-cycle indexes and streak totals are not safe substitutes.
+- **Already claimed without an item link:** SKPORT's status response may confirm `hasToday` without returning the historical `awardIds`. The notification still links to the official sign-in calendar for manual verification; a direct item page is included only when the API returned an item ID.
 
 ## Security
 
